@@ -18,12 +18,9 @@
 //
 // One-time Jenkins setup:
 //   • Add AWS credentials (Kind: "AWS Credentials") with ID "aws-mealie-creds"
-//     - Retrieve the keys after first infra apply:
-//       aws secretsmanager get-secret-value \
-//         --secret-id mealie-prod-jenkins-credentials --region us-east-1
-//     - For the very first run, use any IAM user/role with broad AWS permissions
-//       (the pipeline will create the dedicated mealie-jenkins IAM user for
-//        subsequent runs).
+//     - Use an IAM user created manually with permissions to manage the
+//       resources in terraform/ (ECR, ECS, EC2, RDS, EFS, ELB, WAF, IAM roles,
+//       S3 state bucket, Secrets Manager, CloudWatch).
 //   • Install on the Jenkins agent: Docker, AWS CLI v2, Terraform >= 1.5, jq
 //   • Configure a GitHub webhook → Jenkins (use "GitHub hook trigger for
 //     GITScm polling" in the pipeline job's Build Triggers)

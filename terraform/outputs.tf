@@ -33,16 +33,6 @@ output "ecs_log_group" {
   description = "CloudWatch log group for ECS task logs"
 }
 
-output "jenkins_iam_user_name" {
-  value       = module.iam.jenkins_user_name
-  description = "IAM username for Jenkins (configure AWS credentials in Jenkins)"
-}
-
-output "jenkins_credentials_secret_arn" {
-  value       = module.iam.jenkins_access_key_secret_arn
-  description = "Secrets Manager ARN containing Jenkins AWS access key ID and secret"
-}
-
 output "rds_endpoint" {
   value       = module.rds.db_endpoint
   description = "RDS PostgreSQL endpoint hostname"

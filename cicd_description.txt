@@ -84,7 +84,7 @@ Creates/updates on first run; no-op on subsequent runs for unchanged resources:
   - RDS PostgreSQL database
   - EFS filesystem
   - Application Load Balancer
-  - IAM roles and Jenkins IAM user
+  - IAM roles
   - Secrets Manager secrets
   - CloudWatch log group
 
@@ -143,37 +143,19 @@ STAGE 3 — Terraform Init
 Same backend initialization as the main pipeline (-reconfigure).
 
 --------------------------------------------------------------------------------
-STAGE 4 — Decouple Jenkins IAM From State  (critical safety step)
---------------------------------------------------------------------------------
-Runs terraform state rm on all Jenkins IAM-related resources:
-  - module.iam.aws_iam_access_key.jenkins
-  - module.iam.aws_iam_user_policy.jenkins
-  - module.iam.aws_secretsmanager_secret_version.jenkins_credentials
-  - module.iam.aws_secretsmanager_secret.jenkins_credentials
-  - module.iam.aws_iam_user.jenkins
-
-WHY: If Terraform destroyed the Jenkins IAM user during terraform destroy,
-the AWS credentials stored in Jenkins (aws-mealie-creds) would be invalidated
-mid-pipeline, causing all subsequent AWS API calls to fail. Removing these
-resources from Terraform state lets terraform destroy skip them, keeping the
-credentials alive through the rest of the pipeline. The IAM user is cleaned
-up manually in the final stage instead.
-
---------------------------------------------------------------------------------
-STAGE 5 — Terraform Plan Destroy
+STAGE 4 — Terraform Plan Destroy
 --------------------------------------------------------------------------------
 Runs: terraform plan -destroy -out=destroy.tfplan
 Generates a saved destroy plan for the next stage.
 
 --------------------------------------------------------------------------------
-STAGE 6 — Execute Destroy
+STAGE 5 — Execute Destroy
 --------------------------------------------------------------------------------
 Applies the saved plan: terraform apply destroy.tfplan
-Destroys all Terraform-managed infrastructure except the decoupled IAM
-resources (which were removed from state in Stage 4).
+Destroys all Terraform-managed infrastructure.
 
 --------------------------------------------------------------------------------
-STAGE 7 — Destroy State Backend
+STAGE 6 — Destroy State Backend
 --------------------------------------------------------------------------------
 Now that all managed resources are gone, manually destroys the Terraform
 backend itself (which Terraform cannot self-manage):
@@ -182,17 +164,6 @@ backend itself (which Terraform cannot self-manage):
   2. Iterates all S3 delete markers and deletes each
   3. Deletes the S3 bucket
   4. Deletes the DynamoDB lock table
-
---------------------------------------------------------------------------------
-STAGE 8 — Delete Jenkins IAM User  (runs LAST intentionally)
---------------------------------------------------------------------------------
-Manually cleans up the IAM user that was decoupled from state in Stage 4:
-  1. Lists and deletes all access keys
-  2. Deletes inline policy (mealie-jenkins-policy)
-  3. Force-deletes the Secrets Manager secret (no recovery window)
-  4. Deletes the IAM user (mealie-jenkins)
-
-Runs last so credentials remain valid through all preceding cleanup steps.
 
 --------------------------------------------------------------------------------
 POST ACTIONS
@@ -209,10 +180,9 @@ JENKINS SETUP REQUIREMENTS (one-time)
 1. Add AWS credentials in Jenkins:
      Kind: "AWS Credentials"
      ID:   aws-mealie-creds
-   For the very first run, use any IAM user/role with broad AWS permissions.
-   After first apply, retrieve the dedicated mealie-jenkins keys:
-     aws secretsmanager get-secret-value \
-       --secret-id mealie-prod-jenkins-credentials --region us-east-1
+   Use an IAM user created manually with permissions to manage everything in
+   terraform/ (ECR, ECS, EC2, RDS, EFS, ELB, WAF, IAM roles, S3 state bucket,
+   Secrets Manager, CloudWatch).
 
 2. Install on Jenkins agent:
      - Docker
