@@ -155,15 +155,28 @@ resource "aws_instance" "standby" {
   }
 }
 
-# Stop the instance once, right after creation. Deliberately NOT an
+# Wait until the instance is running so it can be registered with the target
+# group (ELBv2 rejects targets that are not in a running state).
+resource "terraform_data" "wait_running" {
+  triggers_replace = [aws_instance.standby.id]
+
+  provisioner "local-exec" {
+    command = "aws ec2 wait instance-running --instance-ids ${aws_instance.standby.id} --region ${var.aws_region}"
+  }
+}
+
+# Stop the instance once, AFTER it has been registered with the target group
+# (registration fails for stopped instances). Deliberately NOT an
 # aws_ec2_instance_state resource: that would stop a running standby on every
 # later `terraform apply` (e.g. a Jenkins deploy during an incident).
 resource "terraform_data" "initial_stop" {
   triggers_replace = [aws_instance.standby.id]
 
   provisioner "local-exec" {
-    command = "aws ec2 wait instance-running --instance-ids ${aws_instance.standby.id} --region ${var.aws_region} && aws ec2 stop-instances --instance-ids ${aws_instance.standby.id} --region ${var.aws_region}"
+    command = "aws ec2 stop-instances --instance-ids ${aws_instance.standby.id} --region ${var.aws_region}"
   }
+
+  depends_on = [aws_lb_target_group_attachment.standby]
 }
 
 # ── ALB wiring ────────────────────────────────────────────────────────────────
@@ -196,6 +209,8 @@ resource "aws_lb_target_group_attachment" "standby" {
   target_group_arn = aws_lb_target_group.ec2.arn
   target_id        = aws_instance.standby.id
   port             = 9000
+
+  depends_on = [terraform_data.wait_running]
 }
 
 resource "random_password" "test_header" {
